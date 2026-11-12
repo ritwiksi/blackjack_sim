@@ -1163,14 +1163,19 @@ FLIP_CSS = """
 # "classes" attaches a selector to a Drafter component. :disabled only styles
 # actual disabled buttons (Drafter's documented disabled=True argument).
 DESIGN_CSS = """
-body { background: #F5F7F4; }
+/* Normalize the browser's default spacing on both localhost and GitHub Pages. */
+html { width: 100%; min-width: 0; }
+body { margin: 0; min-height: 100vh; background: #F5F7F4; }
+#drafter-root--, .drafter-body-- { width: 100%; min-width: 0; }
 .bj-app {
-    max-width: 820px; margin: 0 auto; padding: 32px 20px 50px;
+    width: 100%; max-width: 1080px; margin: 0 auto;
+    padding: 32px 28px 50px;
     box-sizing: border-box; color: #21352C;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
     font-size: 15px; line-height: 1.55;
 }
-.bj-app * { box-sizing: border-box; }
+.bj-app *, .bj-app *::before, .bj-app *::after { box-sizing: border-box; }
+.bj-main { width: 100%; min-width: 0; }
 .bj-topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 25px; }
 .bj-mark { color: #1C533F; font-size: 32px; font-weight: 900; line-height: 1; }
 .bj-brand { font-size: 15px; letter-spacing: 2.5px; font-weight: 800; line-height: 1.1; }
@@ -1188,7 +1193,7 @@ body { background: #F5F7F4; }
 .bj-muted { color: #708177; font-size: 14px; line-height: 1.75; }
 .bj-message { color: #73897B; font-size: 13px; margin: 7px 0 18px; }
 .bj-error { color: #B13D47; font-size: 13px; margin-top: 14px; }
-.bj-hero { text-align: center; padding: 51px 42px 56px; }
+.bj-hero { text-align: center; max-width: 810px; margin: 0 auto 15px; padding: 51px 42px 56px; }
 .bj-hero-number { font-size: 78px; font-weight: 850; line-height: 1.2;
     letter-spacing: -7px; color: #255E47; margin-bottom: 12px; }
 .bj-hero .bj-muted { margin-bottom: 25px; }
@@ -1209,11 +1214,11 @@ body { background: #F5F7F4; }
     box-shadow: none; opacity: .78; }
 .bj-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
 .bj-centered-actions { justify-content: center; }
-.bj-form-panel { max-width: 510px; margin: 0 auto 15px; padding: 38px 44px 30px; }
+.bj-form-panel { width: 100%; max-width: 540px; margin: 0 auto 15px; padding: 38px 44px 30px; }
 .bj-form { display: flex; flex-direction: column; gap: 19px; margin: 29px 0 19px; }
 .bj-field { display: flex; flex-direction: column; gap: 7px; width: 100%; }
 .bj-field-label { color: #496253; font-size: 13px; font-weight: 750; }
-.bj-app input.bj-input { display: block; width: 100%; max-width: 100%;
+.bj-app input.bj-input { display: block; width: 100%; min-width: 0; max-width: 100%;
     height: 49px; padding: 12px 14px; border: 1px solid #D5E0D7;
     border-radius: 8px; outline: none; background: #FBFCFA;
     color: #233E2C; font: inherit; font-size: 17px; }
@@ -1229,9 +1234,9 @@ body { background: #F5F7F4; }
 .bj-stat:last-child { border-right: 0; }
 .bj-stat-label { font-size: 10px; font-weight: 800; letter-spacing: 1.65px;
     color: #8C9D91; margin-bottom: 4px; }
-.bj-stat-value { font-size: 21px; font-weight: 800; color: #224A34;
+.bj-stat-value { font-size: 21px; font-weight: 800; color: #224A34; overflow-wrap: anywhere;
     letter-spacing: -0.5px; }
-.bj-table { background: #1D4A38; border-radius: 14px; min-height: 347px;
+.bj-table { width: 100%; min-width: 0; background: #1D4A38; border-radius: 14px; min-height: 347px;
     padding: 31px 22px 26px; color: #FAFDF9; text-align: center;
     display: flex; flex-direction: column; align-items: stretch;
     justify-content: center; margin-bottom: 15px; }
@@ -1243,18 +1248,18 @@ body { background: #F5F7F4; }
     font-size: 15px; letter-spacing: 2px; }
 .bj-player-hands { display: flex; flex-wrap: wrap; justify-content: center;
     align-items: stretch; gap: 10px; }
-.bj-player-hand { min-width: 200px; flex: 1 1 200px; padding: 10px 12px 6px;
+.bj-player-hand { min-width: min(190px, 100%); flex: 1 1 205px; padding: 10px 12px 6px;
     border: 1px solid transparent; border-radius: 11px; }
 .bj-hand-active { border-color: #57917B; background: #ffffff09; }
 .bj-hand-details { color: #C9DCCF; font-size: 12px; margin-top: 12px; }
-.bj-table .flip-card { width: 62px; height: 84px; }
+.bj-table .flip-card { width: clamp(48px, 6vw, 62px); height: clamp(66px, 8vw, 84px); }
 .bj-table .flip-face { font-size: 20px; }
 .bj-move-panel { padding: 20px 23px 22px; }
 .bj-actions-label { color: #85988B; font-size: 10px; font-weight: 800;
     letter-spacing: 1.7px; margin-bottom: 13px; text-align: center; }
 .bj-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 9px; width: 100%; }
-.bj-actions button { width: 100%; min-height: 46px; }
+.bj-actions button { width: 100%; min-width: 0; min-height: 46px; }
 .bj-result-panel { text-align: center; padding: 28px 16px; }
 .bj-result-title { font-size: 21px; margin: 0 0 21px; color: #214A35; }
 .bj-summary-hero { text-align: center; padding: 37px 25px; }
@@ -1272,10 +1277,22 @@ body { background: #F5F7F4; }
 .bj-history-back { margin-top: 24px; }
 .bj-rule { padding: 17px 0; border-bottom: 1px solid #ECF0ED; }
 .bj-rule-title { margin: 0 0 6px; font-size: 15px; color: #214B34; }
-.bj-rules-panel { padding: 32px 40px; }
+.bj-rules-panel { max-width: 810px; margin: 0 auto 15px; padding: 32px 40px; }
 .bj-rule-back { margin-top: 24px; }
+/* Split hands stay in neat pairs on tablets instead of a 3 + 1 layout. */
+@media (max-width: 980px) {
+    .bj-player-hand { flex: 1 1 calc(50% - 10px); }
+}
+@media (max-width: 650px) {
+    .bj-player-hand { min-width: 0; flex: 1 1 100%; }
+}
+/* The buttons move into two columns before their labels become cramped. */
+@media (max-width: 760px) {
+    .bj-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
     .bj-app { padding: 20px 12px 32px; }
+    .bj-topbar { margin-bottom: 18px; }
     .bj-panel { padding: 20px 17px; }
     .bj-form-panel { padding: 24px 20px; }
     .bj-hero { padding: 39px 22px; }
@@ -1284,7 +1301,7 @@ body { background: #F5F7F4; }
     .bj-stat-value { font-size: 16px; }
     .bj-stat-label { font-size: 9px; letter-spacing: 1px; }
     .bj-table { padding: 24px 12px; }
-    .bj-actions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .bj-actions { gap: 8px; }
     .bj-summary-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
     .bj-rules-panel { padding: 24px 19px; }
 }
@@ -1298,4 +1315,5 @@ set_website_style("none")
 add_website_css(FLIP_CSS + DESIGN_CSS)
 set_website_title("Blackjack | Simple Table")
 start_server(fresh_state())
+
 
