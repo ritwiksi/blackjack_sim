@@ -362,22 +362,23 @@ def cards_row(cards: list[str], hide_second: bool,
     return Row(*tiles, classes="bj-cards")
 
 
-def game_board(state: State, reveal: bool) -> Div:
+def game_board(state: State, reveal: bool, animate: bool = True) -> Div:
     """Draw one centered green table with the dealer above player hands."""
+    animation = state.animation if animate else "none"
     dealer_cards = state.dealer_cards
     shown_score = (str(hand_total(dealer_cards)) if reveal
                    else str(card_value(dealer_cards[0])) + " + ?")
     dealer_animations = []
-    if state.animation == "deal":
+    if animation == "deal":
         dealer_animations = [0]
-    elif state.animation == "dealer":
+    elif animation == "dealer":
         dealer_animations = list(range(1, len(dealer_cards)))
 
     dealer_heading = "DEALER  /  " + shown_score
     if state.status == "dealing":
         dealer_heading = "DEALER  /  ?"
     dealer_class = "bj-table-label"
-    if state.animation == "dealer":
+    if animation == "dealer":
         dealer_class += " score-after-flip"
     delay = 800 + (len(dealer_cards) - 1) * 260 + 50
     dealer_area = Div(
@@ -395,15 +396,15 @@ def game_board(state: State, reveal: bool) -> Div:
         score = "?" if state.status == "dealing" else str(hand_total(hand.cards))
         title += "  /  " + score
         animated = []
-        if state.animation == "deal":
+        if animation == "deal":
             animated = [0, 1]
-        elif (state.animation == "split" and
+        elif (animation == "split" and
               index in [state.animated_hand, state.animated_hand + 1]):
             animated = [1]
-        elif (state.animation in ["hit", "double"] and
+        elif (animation in ["hit", "double"] and
               index == state.animated_hand):
             animated = [state.animated_card]
-        elif (state.animation == "dealer" and
+        elif (animation == "dealer" and
               index == state.animated_hand and
               state.animated_card == len(hand.cards) - 1):
             animated = [state.animated_card]
@@ -643,7 +644,8 @@ def game(state: State) -> Page:
     return game_page(state)
 
 
-def game_page(state: State, insufficient_funds: bool = False) -> Page:
+def game_page(state: State, insufficient_funds: bool = False,
+              animate: bool = True) -> Page:
     """Render the table, optionally playing a one-shot arcade error tone."""
     double_legal = can_double(state, False)
     split_legal = can_split(state, False)
@@ -663,7 +665,8 @@ def game_page(state: State, insufficient_funds: bool = False) -> Page:
         classes="bj-actions"
     )
     items = [
-        status_bar(state), game_board(state, False),
+        status_bar(state), game_board(state, False,
+                                      animate and not insufficient_funds),
         Div(Div("CHOOSE YOUR MOVE", classes="bj-actions-label"),
             actions, classes="bj-panel bj-move-panel")
     ]
@@ -994,12 +997,12 @@ def theme_obsidian(state: State) -> Page:
 def settings_back(state: State) -> Page:
     """Return to the exact screen, preserving credits, cards and form values."""
     if state.screen == "NEW GAME":
-        return setup(state, state.settings_starting or "100",
-                     state.settings_target or "200")
+        return setup(state, state.settings_starting,
+                     state.settings_target)
     if state.screen == "PLACE A WAGER":
         return betting(state, state.settings_bet)
-    if state.screen == "YOUR TURN":
-        return game(state)
+    if state.screen == "YOUR TURN" and state.status == "playing":
+        return game_page(state, animate=False)
     if state.screen == "ROUND COMPLETE":
         return result(state)
     if state.screen == "SESSION SUMMARY":
