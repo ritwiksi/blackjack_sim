@@ -1500,6 +1500,45 @@ body { margin: 0; min-height: 100vh; background: #F5F7F4; }
 
 # Extra presentation rules are kept here rather than in a separate file.
 RESPONSIVE_THEME_CSS = """
+/* Drafter's outer site/form can reserve columns for the development UI
+   even when it is hidden. Give the game the whole browser viewport. */
+html, body {
+    width: 100%; max-width: none; margin: 0; padding: 0;
+}
+#drafter-root--, #drafter-shadow-host--, #drafter-site--,
+#drafter-form--, #drafter-frame--, #drafter-body-- {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-sizing: border-box !important;
+    flex: 1 1 100% !important;
+    grid-column: 1 / -1 !important;
+}
+#drafter-site-- {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+#drafter-site-- .drafter-padding-h--,
+#drafter-site-- .drafter-padding-v-- {
+    display: none !important;
+}
+/* Center the entire game, not just the cards inside the left column.
+   A minimum height (rather than a fixed height) allows long pages to scroll. */
+.bj-screen {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+}
+.bj-screen .bj-app {
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+}
+
 /* Theme variables stay inside the app; the original green is the default. */
 .bj-screen {
     --page: #F5F7F4; --panel: #FFFFFF; --ink: #21352C;
