@@ -63,6 +63,11 @@ class State:
     animation: str
     animated_hand: int
     animated_card: int
+    theme: str = "classic"
+    screen: str = ""
+    settings_starting: str = ""
+    settings_target: str = ""
+    settings_bet: str = ""
 
 
 def fresh_state() -> State:
@@ -121,16 +126,17 @@ def is_blackjack(hand: Hand) -> bool:
             and not hand.from_split)
 
 
-def can_double(state: State) -> bool:
+def can_double(state: State, check_balance: bool = True) -> bool:
     """Allow doubling only on an untouched two-card hand with funds."""
     if state.status != "playing" or not state.hands:
         return False
     hand = state.hands[state.active_hand]
     return (not hand.finished and len(hand.cards) == 2
-            and not hand.doubled and state.balance >= hand.wager)
+            and not hand.doubled
+            and (not check_balance or state.balance >= hand.wager))
 
 
-def can_split(state: State) -> bool:
+def can_split(state: State, check_balance: bool = True) -> bool:
     """Permit resplitting an active equal-value pair, up to four hands.
 
     After splitting aces the hands are automatically complete, so those
@@ -147,7 +153,7 @@ def can_split(state: State) -> bool:
     if hand.from_split and card_value(hand.cards[0]) == 11:
         return False  # No resplitting aces under this game's house rules.
     return (card_value(hand.cards[0]) == card_value(hand.cards[1])
-            and state.balance >= hand.wager)
+            and (not check_balance or state.balance >= hand.wager))
 
 
 def dealer_draws(state: State) -> None:
@@ -281,19 +287,25 @@ def field(label_text: str, field_name: str, value: str) -> Div:
 
 def page_shell(state: State, subtitle: str, items: list) -> Page:
     """Center every screen within the same quiet, responsive page layout."""
-    header = Row(
+    if subtitle != "SETTINGS":
+        state.screen = subtitle
+    header_items = [
         Div("♠", classes="bj-mark"),
         Div(Div("BLACKJACK", classes="bj-brand"),
-            Div(subtitle, classes="bj-eyebrow")),
-        classes="bj-topbar"
-    )
-    return Page(state, [Div(
+            Div(subtitle, classes="bj-eyebrow"))
+    ]
+    # Do not interrupt automatic dealing and dealer-reveal timers.
+    if subtitle != "SETTINGS" and state.status not in ["dealing", "revealing"]:
+        header_items.append(Button("⚙ Settings", "settings",
+                                   classes="bj-settings-button"))
+    header = Row(*header_items, classes="bj-topbar")
+    return Page(state, [Div(Div(
         header,
         Div(*items, classes="bj-main"),
         Div("A SIMPLE CARD GAME  /  PLAY WITH VIRTUAL CREDITS",
             classes="bj-footer"),
         classes="bj-app"
-    )])
+    ), classes="bj-screen bj-theme-" + state.theme)])
 
 
 def stat(name: str, value: str) -> Div:
@@ -350,22 +362,23 @@ def cards_row(cards: list[str], hide_second: bool,
     return Row(*tiles, classes="bj-cards")
 
 
-def game_board(state: State, reveal: bool) -> Div:
+def game_board(state: State, reveal: bool, animate: bool = True) -> Div:
     """Draw one centered green table with the dealer above player hands."""
+    animation = state.animation if animate else "none"
     dealer_cards = state.dealer_cards
     shown_score = (str(hand_total(dealer_cards)) if reveal
                    else str(card_value(dealer_cards[0])) + " + ?")
     dealer_animations = []
-    if state.animation == "deal":
+    if animation == "deal":
         dealer_animations = [0]
-    elif state.animation == "dealer":
+    elif animation == "dealer":
         dealer_animations = list(range(1, len(dealer_cards)))
 
     dealer_heading = "DEALER  /  " + shown_score
     if state.status == "dealing":
         dealer_heading = "DEALER  /  ?"
     dealer_class = "bj-table-label"
-    if state.animation == "dealer":
+    if animation == "dealer":
         dealer_class += " score-after-flip"
     delay = 800 + (len(dealer_cards) - 1) * 260 + 50
     dealer_area = Div(
@@ -383,15 +396,15 @@ def game_board(state: State, reveal: bool) -> Div:
         score = "?" if state.status == "dealing" else str(hand_total(hand.cards))
         title += "  /  " + score
         animated = []
-        if state.animation == "deal":
+        if animation == "deal":
             animated = [0, 1]
-        elif (state.animation == "split" and
+        elif (animation == "split" and
               index in [state.animated_hand, state.animated_hand + 1]):
             animated = [1]
-        elif (state.animation in ["hit", "double"] and
+        elif (animation in ["hit", "double"] and
               index == state.animated_hand):
             animated = [state.animated_card]
-        elif (state.animation == "dealer" and
+        elif (animation == "dealer" and
               index == state.animated_hand and
               state.animated_card == len(hand.cards) - 1):
             animated = [state.animated_card]
@@ -506,7 +519,8 @@ def index(state: State, starting_credits: str = "",
 
 
 @route
-def setup(state: State) -> Page:
+def setup(state: State, starting_credits: str = "100",
+          target_credits: str = "200") -> Page:
     """Let the player choose starting and target credit amounts."""
     state.status = "setup"
     return page_shell(state, "NEW GAME", [
@@ -514,8 +528,8 @@ def setup(state: State) -> Page:
             Header("Set your goal", 2, classes="bj-section-title"),
             Div("Choose your starting credits and a balance to aim for.",
                 classes="bj-muted"),
-            Div(field("Starting credits", "starting_credits", "100"),
-                field("Target credits", "target_credits", "200"),
+            Div(field("Starting credits", "starting_credits", starting_credits),
+                field("Target credits", "target_credits", target_credits),
                 classes="bj-form"),
             Div(state.message, classes="bj-error") if state.message else "",
             Row(Button("Continue", "start_game", classes="bj-btn-primary"),
@@ -561,7 +575,7 @@ def start_game(state: State, starting_credits: str,
 
 
 @route
-def betting(state: State) -> Page:
+def betting(state: State, bet_amount: str = "") -> Page:
     """Collect a wager and provide access to history or cash-out."""
     if state.status in ["won", "lost", "cashed"]:
         return summary(state)
@@ -580,7 +594,7 @@ def betting(state: State) -> Page:
             Div("Choose how many credits to risk on your next hand.",
                 classes="bj-muted"),
             Div(field("Wager in credits", "bet_amount",
-                      str(min(10, max(1, int(state.balance))))),
+                      bet_amount or str(min(10, max(1, int(state.balance))))),
                 classes="bj-form"),
             Div(state.message, classes="bj-message"),
             Row(Button("Deal cards", "place_bet", classes="bj-btn-primary"),
@@ -624,23 +638,44 @@ def place_bet(state: State, bet_amount: str) -> Page:
 
 @route
 def game(state: State) -> Page:
-    """Keep all four moves visible, disabling unavailable ones."""
+    """Keep all four moves visible, including unaffordable legal moves."""
     if state.status != "playing":
         return betting(state)
+    return game_page(state)
+
+
+def game_page(state: State, insufficient_funds: bool = False,
+              animate: bool = True) -> Page:
+    """Render the table, optionally playing a one-shot arcade error tone."""
+    double_legal = can_double(state, False)
+    split_legal = can_split(state, False)
+    double_class = "bj-btn-action"
+    split_class = "bj-btn-action"
+    if double_legal and not can_double(state):
+        double_class += " bj-unaffordable"
+    if split_legal and not can_split(state):
+        split_class += " bj-unaffordable"
     actions = Row(
         Button("Hit", "hit", classes="bj-btn-action"),
         Button("Stand", "stand", classes="bj-btn-action"),
-        Button("Double down", "double_down", classes="bj-btn-action",
-               disabled=not can_double(state)),
-        Button("Split", "split_hand", classes="bj-btn-action",
-               disabled=not can_split(state)),
+        Button("Double down", "double_down", classes=double_class,
+               disabled=not double_legal),
+        Button("Split", "split_hand", classes=split_class,
+               disabled=not split_legal),
         classes="bj-actions"
     )
-    return page_shell(state, "YOUR TURN", [
-        status_bar(state), game_board(state, False),
+    items = [
+        status_bar(state), game_board(state, False,
+                                      animate and not insufficient_funds),
         Div(Div("CHOOSE YOUR MOVE", classes="bj-actions-label"),
             actions, classes="bj-panel bj-move-panel")
-    ])
+    ]
+    if insufficient_funds:
+        # Drafter synthesizes this short square-wave buzz in the browser.
+        items.append(Tone(145, duration=220, waveform="square",
+                          volume=0.18, attack=8, release=45,
+                          auto_play=True, show=False))
+    return page_shell(state, "YOUR TURN", items)
 
 @route
 def hit(state: State) -> Page:
@@ -671,6 +706,8 @@ def stand(state: State) -> Page:
 @route
 def double_down(state: State) -> Page:
     """Double this hand's stake, draw exactly one card, and finish it."""
+    if can_double(state, False) and not can_double(state):
+        return game_page(state, True)
     if not can_double(state):
         state.message = "You cannot double this hand right now."
         return game(state)
@@ -693,6 +730,8 @@ def split_hand(state: State) -> Page:
     The new hand is inserted directly after its parent, so the player
     completes hands from left to right. Every split debits a full wager.
     """
+    if can_split(state, False) and not can_split(state):
+        return game_page(state, True)
     if not can_split(state):
         state.message = "That hand cannot be split right now."
         return game(state)
@@ -888,7 +927,91 @@ def rules(state: State) -> Page:
 @route
 def reset_game(state: State) -> Page:
     """Discard the old session and return to the welcome screen."""
-    return index(fresh_state())
+    new_state = fresh_state()
+    new_state.theme = state.theme
+    return index(new_state)
+
+
+# ----- Appearance settings (no changes to the current game) -----
+
+@route
+def settings(state: State, starting_credits: str = "",
+             target_credits: str = "", bet_amount: str = "") -> Page:
+    """Remember unsubmitted form values when opening the theme settings."""
+    if state.status in ["dealing", "revealing"]:
+        return betting(state)
+    state.settings_starting = starting_credits
+    state.settings_target = target_credits
+    state.settings_bet = bet_amount
+    return settings_page(state)
+
+
+def settings_page(state: State) -> Page:
+    """Show four theme choices, with the current choice clearly marked."""
+    choices = []
+    for name, label, destination in [
+        ("classic", "Classic Casino", "theme_classic"),
+        ("midnight", "Midnight Blue", "theme_midnight"),
+        ("crimson", "Crimson", "theme_crimson"),
+        ("obsidian", "Obsidian", "theme_obsidian")
+    ]:
+        chosen = state.theme == name
+        choices.append(Button(label + (" ✓" if chosen else ""),
+                              destination,
+                              classes="bj-theme-choice bj-swatch-" + name,
+                              disabled=chosen))
+    return page_shell(state, "SETTINGS", [
+        Div(Header("Color theme", 2, classes="bj-section-title"),
+            Div("Choose the look of your table.", classes="bj-muted"),
+            Div(*choices, classes="bj-theme-options"),
+            Button("Back", "settings_back", classes="bj-btn-primary"),
+            classes="bj-panel bj-form-panel bj-theme-panel")
+    ])
+
+
+@route
+def theme_classic(state: State) -> Page:
+    state.theme = "classic"
+    return settings_page(state)
+
+
+@route
+def theme_midnight(state: State) -> Page:
+    state.theme = "midnight"
+    return settings_page(state)
+
+
+@route
+def theme_crimson(state: State) -> Page:
+    state.theme = "crimson"
+    return settings_page(state)
+
+
+@route
+def theme_obsidian(state: State) -> Page:
+    state.theme = "obsidian"
+    return settings_page(state)
+
+
+@route
+def settings_back(state: State) -> Page:
+    """Return to the exact screen, preserving credits, cards and form values."""
+    if state.screen == "NEW GAME":
+        return setup(state, state.settings_starting,
+                     state.settings_target)
+    if state.screen == "PLACE A WAGER":
+        return betting(state, state.settings_bet)
+    if state.screen == "YOUR TURN" and state.status == "playing":
+        return game_page(state, animate=False)
+    if state.screen == "ROUND COMPLETE":
+        return result(state)
+    if state.screen == "SESSION SUMMARY":
+        return summary(state)
+    if state.screen == "YOUR SESSION":
+        return history_page(state)
+    if state.screen == "HOW TO PLAY":
+        return rules(state)
+    return index(state)
 
 
 # ----- Unit tests (one or more for every route, where practical) -----
@@ -1054,6 +1177,71 @@ def run_tests() -> None:
     s.hands[0].doubled = False
     s.hands[0].finished = True
     assert_equal(can_split(s), False)
+
+    # Legal but unaffordable moves must leave the hand and credits intact.
+    s = fresh_state()
+    s.status = "playing"
+    s.balance = 4
+    s.hands = [Hand(["8♠", "8♥"], 10, False, False, False, "")]
+    s.dealer_cards = ["10♣", "7♥"]
+    s.deck = ["2♣", "3♦"]
+    game(s)
+    assert_equal(can_double(s, False), True)
+    assert_equal(can_split(s, False), True)
+    assert_equal(can_double(s), False)
+    assert_equal(can_split(s), False)
+    double_down(s)
+    split_hand(s)
+    assert_equal(s.balance, 4)
+    assert_equal(s.deck, ["2♣", "3♦"])
+    assert_equal(len(s.hands), 1)
+    assert_equal(s.hands[0].cards, ["8♠", "8♥"])
+    assert_equal(s.hands[0].wager, 10)
+    assert_equal(s.status, "playing")
+    assert_equal(s.animation, "none")
+    # Only otherwise-legal actions qualify for the sound.
+    s.hands[0].cards = ["8♠", "7♥"]
+    assert_equal(can_split(s, False), False)
+    s.hands[0].cards.append("2♣")
+    assert_equal(can_double(s, False), False)
+    # An exactly affordable wager is permitted.
+    s.hands[0].cards = ["8♠", "8♥"]
+    s.balance = 10
+    assert_equal(can_double(s), True)
+    assert_equal(can_split(s), True)
+
+    # Theme settings do not change the current hand, deck or balance.
+    game(s)
+    settings(s)
+    theme_midnight(s)
+    assert_equal(s.theme, "midnight")
+    theme_crimson(s)
+    assert_equal(s.theme, "crimson")
+    theme_obsidian(s)
+    assert_equal(s.theme, "obsidian")
+    theme_classic(s)
+    assert_equal(s.theme, "classic")
+    theme_midnight(s)
+    settings_back(s)
+    assert_equal(s.screen, "YOUR TURN")
+    assert_equal(s.status, "playing")
+    assert_equal(s.balance, 10)
+    assert_equal(s.hands[0].cards, ["8♠", "8♥"])
+    assert_equal(s.deck, ["2♣", "3♦"])
+    assert_equal(reset_game(s).state.theme, "midnight")
+    s = fresh_state()
+    setup(s)
+    settings(s, "150", "400")
+    settings_back(s)
+    assert_equal(s.screen, "NEW GAME")
+    assert_equal(s.settings_starting, "150")
+    assert_equal(s.settings_target, "400")
+    start_game(s, "150", "400")
+    settings(s, bet_amount="35")
+    settings_back(s)
+    assert_equal(s.screen, "PLACE A WAGER")
+    assert_equal(s.settings_bet, "35")
+    assert_equal(s.balance, 150.0)
 
     # Dealer reveal routes must wait before settlement and not pay early.
     s = fresh_state()
@@ -1310,9 +1498,175 @@ body { margin: 0; min-height: 100vh; background: #F5F7F4; }
 }
 """
 
+# Extra presentation rules are kept here rather than in a separate file.
+RESPONSIVE_THEME_CSS = """
+/* Theme variables stay inside the app; the original green is the default. */
+.bj-screen {
+    --page: #F5F7F4; --panel: #FFFFFF; --ink: #21352C;
+    --heading: #153F2D; --accent: #205541; --accent-hover: #16442F;
+    --on-accent: #FFFFFF; --muted: #617568; --line: #E5EBE5;
+    --soft: #ECF3ED; --input: #FBFCFA; --felt: #1D4A38;
+    --felt-text: #C4DDCD; --felt-line: #679783;
+    --back-a: #456F59; --back-b: #305743;
+    --error: #B13D47;
+    width: 100%; min-height: 100vh; min-height: 100dvh;
+    background: var(--page);
+}
+.bj-theme-midnight {
+    --page: #101B36; --panel: #182846; --ink: #EAF2FF;
+    --heading: #CDE5FF; --accent: #91C8FF; --accent-hover: #B7DCFF;
+    --on-accent: #10233E; --muted: #A9BED8; --line: #3B5374;
+    --soft: #273C5C; --input: #14223B; --felt: #234779;
+    --felt-text: #E0ECFF; --felt-line: #91C8FF;
+    --back-a: #406BA3; --back-b: #2B4D7E; --error: #FFADB5;
+}
+.bj-theme-crimson {
+    --page: #2E1018; --panel: #451B26; --ink: #FFF2ED;
+    --heading: #FFE1D4; --accent: #F2C2A0; --accent-hover: #FFD8B9;
+    --on-accent: #39131D; --muted: #E1B8BB; --line: #74404C;
+    --soft: #60303C; --input: #351520; --felt: #782B3D;
+    --felt-text: #FFE5D9; --felt-line: #F2C2A0;
+    --back-a: #A34B60; --back-b: #6D293D; --error: #FFADB5;
+}
+.bj-theme-obsidian {
+    --page: #151515; --panel: #242424; --ink: #F4F0E7;
+    --heading: #F6E3AD; --accent: #D4AF37; --accent-hover: #F0CE64;
+    --on-accent: #211B0E; --muted: #C0BBAE; --line: #505050;
+    --soft: #383838; --input: #1B1B1B; --felt: #333333;
+    --felt-text: #F4E7C0; --felt-line: #D4AF37;
+    --back-a: #626262; --back-b: #414141; --error: #FFADB5;
+}
+.bj-screen .bj-app { color: var(--ink); }
+.bj-screen .bj-panel, .bj-screen .bj-stats, .bj-screen .bj-summary-stats {
+    background: var(--panel); border-color: var(--line);
+}
+.bj-screen .bj-mark, .bj-screen .bj-title, .bj-screen .bj-section-title,
+.bj-screen .bj-hero-number, .bj-screen .bj-stat-value,
+.bj-screen .bj-result-title, .bj-screen .bj-final-balance,
+.bj-screen .bj-rule-title { color: var(--heading); }
+.bj-screen .bj-muted, .bj-screen .bj-message, .bj-screen .bj-intro,
+.bj-screen .bj-eyebrow, .bj-screen .bj-footer, .bj-screen .bj-field-label,
+.bj-screen .bj-stat-label, .bj-screen .bj-actions-label { color: var(--muted); }
+.bj-screen .bj-error { color: var(--error); }
+.bj-screen .bj-stat, .bj-screen .bj-rule,
+.bj-screen .bj-history-scroll td, .bj-screen .bj-history-scroll th {
+    border-color: var(--line);
+}
+.bj-screen .bj-app button {
+    background: var(--panel); border-color: var(--line); color: var(--heading);
+}
+.bj-screen .bj-app button:hover:not(:disabled) {
+    background: var(--soft); border-color: var(--accent);
+}
+.bj-screen .bj-app button.bj-btn-primary {
+    color: var(--on-accent); background: var(--accent); border-color: var(--accent);
+}
+.bj-screen .bj-app button.bj-btn-primary:hover:not(:disabled) {
+    color: var(--on-accent); background: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+.bj-screen .bj-app button.bj-btn-text { background: transparent; color: var(--muted); }
+.bj-screen .bj-app button:disabled,
+.bj-screen .bj-app button.bj-unaffordable {
+    background: var(--soft) !important; color: var(--muted) !important;
+    border-color: var(--line) !important; opacity: .65; box-shadow: none;
+    cursor: not-allowed;
+}
+.bj-screen .bj-app input.bj-input {
+    background: var(--input); border-color: var(--line); color: var(--ink);
+}
+.bj-screen .bj-app input.bj-input:focus { border-color: var(--accent); }
+.bj-screen .bj-table { background: var(--felt); }
+.bj-screen .bj-table-label, .bj-screen .bj-hand-details { color: var(--felt-text); }
+.bj-screen .bj-table-divider { color: var(--felt-line); }
+.bj-screen .bj-hand-active { border-color: var(--felt-line); }
+.bj-screen .flip-back, .bj-screen .flip-card.face-down {
+    background: repeating-linear-gradient(45deg, var(--back-a) 0 7px,
+                var(--back-b) 7px 14px);
+}
+.bj-topbar { width: 100%; }
+.bj-app button.bj-settings-button {
+    margin-left: auto; padding: 7px 12px; font-size: 12px; flex-shrink: 0;
+}
+.bj-theme-options {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px; margin: 20px 0;
+}
+.bj-screen .bj-app button.bj-theme-choice {
+    min-height: 52px; border: 1px solid #A8B8AE;
+}
+.bj-screen .bj-app button.bj-swatch-classic { background: #205541; color: #FFFFFF; }
+.bj-screen .bj-app button.bj-swatch-midnight { background: #234779; color: #FFFFFF; }
+.bj-screen .bj-app button.bj-swatch-crimson { background: #782B3D; color: #FFFFFF; }
+.bj-screen .bj-app button.bj-swatch-obsidian { background: #333333; color: #F6E3AD; }
+.bj-screen .bj-app button.bj-theme-choice:hover:not(:disabled) { filter: brightness(1.15); }
+.bj-screen .bj-app button.bj-theme-choice:disabled {
+    opacity: 1; cursor: default; border: 2px solid var(--accent) !important;
+}
+
+/* Size the actual content using viewport HEIGHT, not only width.
+   Leave normal scrolling available for long history/rules or tiny windows. */
+@media (min-width: 761px) {
+    .bj-player-hands { flex-wrap: nowrap; }
+    .bj-player-hand { flex: 1 1 0; min-width: 0; }
+    .bj-player-hand .bj-cards { flex-wrap: nowrap; gap: 4px; }
+    .bj-player-hand .flip-card { flex-shrink: 1; min-width: 20px; }
+}
+@media (max-height: 850px) and (min-width: 761px) {
+    .bj-app { padding: 14px 24px 12px; line-height: 1.35; }
+    .bj-topbar { margin-bottom: 12px; }
+    .bj-footer { margin-top: 10px; font-size: 9px; }
+    .bj-panel, .bj-stats, .bj-table, .bj-summary-stats { margin-bottom: 9px; }
+    .bj-panel { padding: 15px 20px; }
+    .bj-stat { padding: 9px 14px 10px; }
+    .bj-stat-label { margin-bottom: 2px; }
+    .bj-stat-value { font-size: 19px; }
+    .bj-table { min-height: 0; padding: 15px 14px 12px; }
+    .bj-table-label { margin-bottom: 6px; }
+    .bj-table-divider { margin: 7px 0 3px; }
+    .bj-player-hands { gap: 6px; }
+    .bj-player-hand { padding: 5px 6px 3px; }
+    .bj-hand-details { margin-top: 5px; font-size: 11px; }
+    .bj-table .flip-card {
+        width: clamp(35px, 7.5vh, 58px);
+        height: clamp(45px, 10vh, 76px);
+    }
+    .bj-table .flip-face { font-size: clamp(12px, 2.4vh, 19px); }
+    .bj-move-panel { padding: 10px 15px 12px; }
+    .bj-actions-label { margin-bottom: 6px; }
+    .bj-actions button { min-height: 37px; padding: 8px 10px; }
+    .bj-result-panel { padding: 12px 15px; }
+    .bj-result-title { margin-bottom: 10px; font-size: 18px; }
+    .bj-form-panel { padding: 20px 30px; }
+    .bj-form { gap: 10px; margin: 13px 0 10px; }
+    .bj-app input.bj-input { height: 40px; padding: 8px 10px; }
+    .bj-form-actions, .bj-cash-out { margin-top: 10px; }
+    .bj-message { margin: 5px 0 9px; }
+    .bj-hero { padding: 24px 32px; }
+    .bj-hero-number { font-size: 60px; margin-bottom: 6px; }
+    .bj-summary-hero { padding: 18px 20px; }
+    .bj-final-balance { font-size: 35px; }
+    .bj-summary-buttons { padding: 10px; }
+}
+@media (max-height: 610px) and (min-width: 761px) {
+    .bj-app { padding: 8px 18px 6px; }
+    .bj-footer { display: none; }
+    .bj-topbar { margin-bottom: 6px; }
+    .bj-stat { padding: 6px 10px; }
+    .bj-table { padding: 8px 10px; }
+    .bj-table-divider { margin: 4px 0 0; }
+    .bj-table-label { margin-bottom: 4px; }
+    .bj-table .flip-card { height: clamp(37px, 9vh, 56px); }
+    .bj-move-panel { padding: 7px 10px; }
+    .bj-actions button { min-height: 32px; padding: 5px 8px; }
+}
+"""
+
 run_tests()
 set_website_style("none")
-add_website_css(FLIP_CSS + DESIGN_CSS)
+set_website_framed(False)
+hide_debug_information()
+add_website_css(FLIP_CSS + DESIGN_CSS + RESPONSIVE_THEME_CSS)
 set_website_title("Blackjack | Simple Table")
 start_server(fresh_state())
 
