@@ -5,7 +5,7 @@ A web-based Blackjack simulator developed for the University of Delaware's CISC1
 ## Links
 
 - **Link: [https://ritwiksi.github.io/blackjack_sim/](https://ritwiksi.github.io/blackjack_sim/)**
-- **Demonstration video:** 
+- **Demonstration video: [Link](https://drive.google.com/file/d/10xGQMDNf9iKGuZAKkLNegcT1aXRTnMzt/view?usp=sharing)** 
 
 ## Features
 
